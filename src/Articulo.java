@@ -2,11 +2,13 @@ public class Articulo {
     int id;
     String nombre;
     double precio;
+    String mejorPostor;
 
     public Articulo(int id, String nombre, double precio) {
         this.id = id;
         this.nombre = nombre;
         this.precio = precio;
+        this.mejorPostor = "-";
     }
 
     public int getId() {
@@ -33,12 +35,18 @@ public class Articulo {
         this.precio = precio;
     }
 
+    public synchronized boolean pujar(String usuario, double importe) {
+        if (importe > precio) {
+            precio = importe;
+            mejorPostor = usuario;
+            return true;
+        }
+        return false;
+    }
+
     @Override
-    public String toString() {
-        return "Articulo{" +
-                "id=" + id +
-                ", nombre='" + nombre + '\'' +
-                ", precio=" + precio +
-                '}';
+    public synchronized String toString() {
+        return "[" + id + "] " + nombre + " | Precio actual: " + precio
+                + "€ | Mejor postor: " + mejorPostor;
     }
 }

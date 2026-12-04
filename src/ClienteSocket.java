@@ -1,105 +1,203 @@
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import java.io.*;
 import java.net.Socket;
-import java.security.GeneralSecurityException;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
 import java.util.Arrays;
+import java.util.Scanner;
 
 public class ClienteSocket {
+    private static final String HOST = "localhost";
+    private static final int PUERTO = 5000;
+
+    private static Scanner sc = new Scanner(System.in);
+    private static DataInputStream entrada;
+    private static DataOutputStream salida;
+
+    private static PrivateKey clavePrivada; // para firmar las pujas
+    private static SecretKey claveAES;
+
     static BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
-    public static void main(String[] args) throws IOException {
-        Socket socket = new Socket("localhost", 6000);
-        BufferedReader entrada = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        PrintWriter salida = new PrintWriter(socket.getOutputStream(), true);
-        System.out.println("Servidor dice: " + entrada.readLine());
-        salida.println("Hola servidor, soy el cliente");
-        socket.close();
 
-        iniciarSesion();
-        pedirLogin();
-        registrarUsuario();
-
-    }
-
-    private static String iniciarSesion() throws IOException, GeneralSecurityException {
-
-        int intentosFallidos = 0;
-        while (true) {
-            System.out.print("=========\n" +
-                    "\tACCESO\n" +
-                    "=========\n" +
-                    "\t1) Iniciar sesión\n" +
-                    "\t2) Registrarse\n" +
-                    "\t3) Salir\n" +
-                    "--> Opción: ");
-            String opcion = br.readLine();
-            if (opcion == null) {
-                return null;
-            }
-
-            switch (opcion.trim()) {
-                case "1":
-                    String usuario = pedirLogin();
-                    if (usuario != null) {
-                        return usuario;
-                    }
-                    intentosFallidos++;
-                    if (intentosFallidos == 3) {
-                        RegistroSesiones.registrarBloqueo();
-                        System.out.println("Se ha alcanzado el máximo de intentos.");
-                        return null;
-                    }
-                    System.out.println("Usuario o contraseña incorrectos. Intentos restantes: " + (3 - intentosFallidos));
-                    break;
-                case "2":
-                    registrarUsuario();
-                    break;
-                case "3":
-                    return null;
-                default:
-                    System.out.println("Selecciona una opción válida entre el 1 y 3");
-            }
-        }
-    }
-
-    /** Solicita las credenciales e intenta autenticar al usuario. */
-    private static String pedirLogin() throws IOException, GeneralSecurityException {
-        System.out.print("Usuario: ");
-        String usuario = br.readLine();
-        char[] contrasena = leerContrasena("Contraseña: ");
+    public static void main(String[] args) throws IOException, GeneralSecurityException {
         try {
-            if (GestorCredenciales.autenticar(usuario, contrasena)) {
-                RegistroSesiones.registrarAcceso(usuario);
-                System.out.println("Acceso correcto. Bienvenido/a, " + usuario + ".");
-                return usuario;
+            Socket socket = new Socket(HOST, PUERTO);
+            entrada = new DataInputStream(socket.getInputStream());
+            salida = new DataOutputStream(socket.getOutputStream());
+
+            intercambiarClaves();
+            System.out.println("Conectado al servidor de subastas (conexión cifrada).");
+
+            boolean logueado = false;
+            boolean seguir = true;
+
+            while (seguir) {
+                if (!logueado) {
+                    // ---------- MENÚ DE INICIO ----------
+                    System.out.println("\n===== MENÚ DE INICIO =====");
+                    System.out.println("1. Registrarse");
+                    System.out.println("2. Iniciar sesión");
+                    System.out.println("3. Salir");
+                    System.out.print("-->Opción: ");
+                    String opcion = sc.nextLine().trim();
+
+                    switch (opcion) {
+                        case "1":
+                            registrarse();
+                            break;
+                        case "2":
+                            logueado = iniciarSesion();
+                            break;
+                        case "3":
+                            salir();
+                            seguir = false;
+                            break;
+                        default:
+                            System.out.println("Opción no válida. Introduce un numero entre 1 y 3");
+                    }
+                } else {
+                    // ---------- MENÚ DE SUBASTAS ----------
+                    System.out.println("\n===== MENÚ DE SUBASTAS =====");
+                    System.out.println("1. Ver artículos");
+                    System.out.println("2. Pujar por un artículo");
+                    System.out.println("3. Pujar con firma falsa (prueba de seguridad)");
+                    System.out.println("4. Salir");
+                    System.out.print("Opción: ");
+                    String opcion = sc.nextLine().trim();
+
+                    switch (opcion) {
+                        case "1":
+                            verArticulos();
+                            break;
+                        case "2":
+                            pujar(false);
+                            break;
+                        case "3":
+                            pujar(true);
+                            break;
+                        case "0":
+                            salir();
+                            seguir = false;
+                            break;
+                        default:
+                            System.out.println("Opción no válida.");
+                    }
+                }
             }
-        } finally {
-            Arrays.fill(contrasena, '\0');
+            socket.close();
+        } catch (Exception e) {
+            System.out.println("Error de conexión con el servidor: " + e.getMessage());
         }
-        RegistroSesiones.registrarFallo(usuario);
-        return null;
     }
 
-    /** Solicita y registra un usuario nuevo. */
-    private static void registrarUsuario() throws IOException, GeneralSecurityException {
-        System.out.print("Nuevo usuario (4-20 letras o números): ");
-        String usuario = br.readLine();
-        char[] contrasena = leerContrasena("Contraseña (3-8 caracteres, mayúscula, minúscula y número): ");
-        char[] confirmacion = leerContrasena("Repite la contraseña: ");
-        try {
-            if (!Arrays.equals(contrasena, confirmacion)) {
-                System.out.println("Las contraseñas no coinciden.");
-                return;
-            }
-            GestorCredenciales.crearUsuario(usuario, contrasena);
-            RegistroSesiones.registrarAlta(usuario);
-            System.out.println("Usuario creado. Ya puedes iniciar sesión.");
-        } catch (IllegalArgumentException e) {
-            System.out.println(e.getMessage());
-        } finally {
-            Arrays.fill(contrasena, '\0');
-            Arrays.fill(confirmacion, '\0');
+    private static void intercambiarClaves() throws Exception {
+        // 1. Generamos nuestro par de claves RSA
+        KeyPairGenerator generador = KeyPairGenerator.getInstance("RSA");
+        generador.initialize(2048);
+        KeyPair par = generador.generateKeyPair();
+        clavePrivada = par.getPrivate();
+
+        // 2. Enviamos la clave pública al servidor
+        Cifrado.enviarBytes(salida, par.getPublic().getEncoded());
+
+        // 3. Recibimos la clave AES cifrada y la desciframos con nuestra clave privada
+        byte[] claveCifrada = Cifrado.recibirBytes(entrada);
+        Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        rsa.init(Cipher.DECRYPT_MODE, clavePrivada);
+        byte[] claveBytes = rsa.doFinal(claveCifrada);
+        claveAES = new SecretKeySpec(claveBytes, "AES");
+    }
+
+    private static String enviar(String mensaje) throws Exception {
+        Cifrado.enviarCifrado(salida, mensaje, claveAES);
+        return Cifrado.recibirCifrado(entrada, claveAES);
+    }
+
+    private static void mostrarRespuesta(String respuesta) {
+        String[] partes = respuesta.split(";", 2);
+        if (partes[0].equals("OK")) {
+            System.out.println(">> " + partes[1]);
+        } else {
+            System.out.println(">> ERROR: " + partes[1]);
         }
     }
+
+    private static void registrarse() throws Exception {
+        System.out.println("\n--- REGISTRO ---");
+        String nombre = pedirDatoSimple("Nombre: ", Validador.NOMBRE);
+        String apellido = pedirDatoSimple("Apellido: ", Validador.NOMBRE);
+        String edad = pedirDatoSimple("Edad (18-99): ", Validador.EDAD);
+        String email = pedirDatoSimple("Email: ", Validador.EMAIL);
+        String usuario = pedirDatoSimple("Usuario (4-15 letras/números/_): ", Validador.USUARIO);
+        String password = pedirDatoSimple("Contraseña (8-20 caracteres): ", Validador.PASSWORD);
+
+        String respuesta = enviar("REGISTRO;" + nombre + ";" + apellido + ";" + edad + ";"
+                + email + ";" + usuario + ";" + password);
+        mostrarRespuesta(respuesta);
+    }
+
+    private static boolean iniciarSesion() throws Exception {
+        System.out.println("\n--- INICIAR SESIÓN ---");
+        String usuario = pedirDatoSimple("Usuario: ", Validador.USUARIO);
+        String password = pedirDatoSimple("Contraseña: ", Validador.PASSWORD);
+
+        String respuesta = enviar("LOGIN;" + usuario + ";" + password);
+        mostrarRespuesta(respuesta);
+        return respuesta.startsWith("OK");
+    }
+
+    private static void verArticulos() throws Exception {
+        String respuesta = enviar("LISTAR");
+        System.out.println("\n--- ARTÍCULOS EN SUBASTA ---");
+        System.out.println(respuesta.substring(respuesta.indexOf(";") + 1));
+    }
+
+    private static void pujar(boolean firmaFalsa) throws Exception {
+        System.out.println("\n--- NUEVA PUJA ---");
+        String id = pedirDatoSimple("ID del artículo: ", Validador.ID);
+        String importe = pedirDatoSimple("Importe (ej: 150 o 150.50): ", Validador.IMPORTE);
+
+        String datosPuja = id + ";" + importe;
+
+        // 1. Firmamos los datos con nuestra clave privada
+        Signature firmador = Signature.getInstance("SHA256withRSA");
+        firmador.initSign(clavePrivada);
+        if (firmaFalsa) {
+            firmador.update("datos manipulados".getBytes(StandardCharsets.UTF_8));
+        } else {
+            firmador.update(datosPuja.getBytes(StandardCharsets.UTF_8));
+        }
+        byte[] firma = firmador.sign();
+
+        // 2. Enviamos la puja cifrada y después la firma
+        Cifrado.enviarCifrado(salida, "PUJA;" + datosPuja, claveAES);
+        Cifrado.enviarBytes(salida, firma);
+
+        // 3. Recibimos la respuesta: ESTADO;idTransaccion;detalle
+        String respuesta = Cifrado.recibirCifrado(entrada, claveAES);
+        String[] partes = respuesta.split(";");
+        System.out.println("Estado de la puja: " + partes[0]);
+        System.out.println("Código de transacción: " + partes[1]);
+        System.out.println(partes[2]);
+    }
+
+    private static void salir() throws Exception {
+        String respuesta = enviar("SALIR");
+        mostrarRespuesta(respuesta);
+    }
+
+    private static String pedirDatoSimple(String texto, String patron) {
+        String dato;
+        System.out.print(texto);
+        dato = sc.nextLine().trim();
+        while (!Validador.validar(dato, patron)) {
+            System.out.println("  Formato no válido, inténtalo de nuevo.");
+            System.out.print(texto);
+            dato = sc.nextLine().trim();
+        }
+        return dato;
+    }
+
 }
