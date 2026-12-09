@@ -5,21 +5,19 @@ import java.io.*;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
-import java.util.Arrays;
 import java.util.Scanner;
 
 public class ClienteSocket {
     private static final String HOST = "localhost";
-    private static final int PUERTO = 5000;
+    private static final int PUERTO = 6000;
 
     private static Scanner sc = new Scanner(System.in);
-    private static DataInputStream entrada;
-    private static DataOutputStream salida;
+    static DataInputStream entrada;
+    static DataOutputStream salida;
 
     private static PrivateKey clavePrivada; // para firmar las pujas
-    private static SecretKey claveAES;
-
-    static BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
+    static SecretKey claveAES;
+    private static Buzon buzon = new Buzon();
 
     public static void main(String[] args) throws IOException, GeneralSecurityException {
         try {
@@ -29,6 +27,8 @@ public class ClienteSocket {
 
             intercambiarClaves();
             System.out.println("Conectado al servidor de subastas (conexión cifrada).");
+
+            new HiloReceptor(entrada, claveAES, buzon).start();
 
             boolean logueado = false;
             boolean seguir = true;
@@ -77,7 +77,7 @@ public class ClienteSocket {
                         case "3":
                             pujar(true);
                             break;
-                        case "0":
+                        case "4":
                             salir();
                             seguir = false;
                             break;
@@ -112,7 +112,7 @@ public class ClienteSocket {
 
     private static String enviar(String mensaje) throws Exception {
         Cifrado.enviarCifrado(salida, mensaje, claveAES);
-        return Cifrado.recibirCifrado(entrada, claveAES);
+        return buzon.recoger();
     }
 
     private static void mostrarRespuesta(String respuesta) {
@@ -181,6 +181,11 @@ public class ClienteSocket {
         System.out.println("Estado de la puja: " + partes[0]);
         System.out.println("Código de transacción: " + partes[1]);
         System.out.println(partes[2]);
+
+        String actualizado = enviar("VER;" + id);
+        if (actualizado.startsWith("OK")) {
+            System.out.println("Precio actualizado -> " + actualizado.substring(3));
+        }
     }
 
     private static void salir() throws Exception {
