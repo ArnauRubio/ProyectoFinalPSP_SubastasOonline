@@ -18,7 +18,7 @@ public class HiloCliente implements Runnable {
 
     private PublicKey clavePublicaCliente; // para verificar sus firmas
     private SecretKey claveAES;
-    private String usuarioLogueado = null;
+    private volatile String usuarioLogueado = null;
 
     public HiloCliente(Socket socket) {
         this.socket = socket;
@@ -27,16 +27,17 @@ public class HiloCliente implements Runnable {
     @Override
     public void run() {
         try (Socket cliente = socket;
-             DataInputStream entrada = new DataInputStream(cliente.getInputStream());
-             DataOutputStream salida = new DataOutputStream(cliente.getOutputStream())) {
+             DataInputStream entradaSocket = new DataInputStream(cliente.getInputStream());
+             DataOutputStream salidaSocket = new DataOutputStream(cliente.getOutputStream())) {
 
-            PublicKey clavePublica = recibirClavePublica(entrada);
-            SecretKey claveAES = KeyGenerator.getInstance("AES").generateKey();
+            entrada = entradaSocket;
+            salida = salidaSocket;
+            clavePublicaCliente = recibirClavePublica(entrada);
+            claveAES = KeyGenerator.getInstance("AES").generateKey();
             Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-            rsa.init(Cipher.ENCRYPT_MODE, clavePublica);
+            rsa.init(Cipher.ENCRYPT_MODE, clavePublicaCliente);
             Cifrado.enviarBytes(salida, rsa.doFinal(claveAES.getEncoded()));
 
-            intercambiarClaves();
             ServidorSocket.agregarCliente(this);
 
             Usuario usuarioActual = null;
@@ -53,34 +54,60 @@ public class HiloCliente implements Runnable {
                     case "LOGIN":
                         Usuario usuario = autenticar(partes);
                         if (usuario == null) {
-                            respuesta = "ERROR;Usuario o contraseña incorrectos";
+                            String nombreIntentado = partes.length > 1
+                                    && Validador.validar(partes[1], Validador.USUARIO)
+                                    ? partes[1]
+                                    : "(formato no válido)";
+                            ServidorSocket.registrarLog("Login fallido: usuario=" + nombreIntentado);
+                            respuesta = "ERROR; Usuario o contraseña incorrectos";
                         } else {
                             usuarioActual = usuario;
-                            respuesta = "OK;Sesión iniciada";
+                            usuarioLogueado = usuario.getUsuario();
+                            ServidorSocket.registrarLog("Login correcto: usuario=" + usuario.getUsuario());
+                            respuesta = "OK; Sesión iniciada";
                         }
                         break;
                     case "LISTAR":
-                        respuesta = usuarioActual == null
-                                ? "ERROR;Debes iniciar sesión"
-                                : "OK;" + ServidorSocket.listarArticulos();
+                        respuesta = usuarioActual == null ? "ERROR;Debes iniciar sesión" : "OK;" + ServidorSocket.listarArticulos();
                         break;
+                    case "VER": {
+                        if (usuarioActual == null) {
+                            respuesta = "ERROR;Debes iniciar sesión";
+                        } else if (partes.length != 2 || !Validador.validar(partes[1], Validador.ID)) {
+                            respuesta = "ERROR;ID de artículo no válido";
+                        } else {
+                            Articulo articulo = ServidorSocket.buscarArticulo(Integer.parseInt(partes[1]));
+                            respuesta = articulo == null
+                                    ? "ERROR;No existe ese artículo"
+                                    : "OK;" + articulo.getPrecio();
+                        }
+                        break;
+                    }
                     case "PUJA":
                         byte[] firma = Cifrado.recibirBytes(entrada);
-                        respuesta = procesarPuja(partes, firma, clavePublica, usuarioActual);
+                        respuesta = procesarPuja(partes, firma, clavePublicaCliente, usuarioActual);
                         break;
                     case "SALIR":
-                        respuesta = "OK;Desconectado";
+                        ServidorSocket.registrarLog("Logout: usuario="
+                                + (usuarioActual == null ? "(sin sesión)" : usuarioActual.getUsuario()));
+                        usuarioLogueado = null;
+                        respuesta = "OK; Desconectado";
                         conectado = false;
                         break;
                     default:
-                        respuesta = "ERROR;Solicitud no válida";
+                        ServidorSocket.registrarLog("Solicitud inválida: comando desconocido, usuario="
+                                + (usuarioActual == null ? "(sin sesión)" : usuarioActual.getUsuario()));
+                        respuesta = "ERROR; Solicitud no válida";
                 }
 
-                Cifrado.enviarCifrado(salida, respuesta, claveAES);
+                enviarMensaje(respuesta);
             }
         } catch (Exception e) {
             System.err.println("[" + Thread.currentThread().getName()
                     + "] Error con el cliente: " + e.getMessage());
+        } finally {
+            usuarioLogueado = null;
+            ServidorSocket.quitarCliente(this);
         }
     }
 
@@ -117,13 +144,13 @@ public class HiloCliente implements Runnable {
         return usuario != null && usuario.comprobarPassword(partes[2]) ? usuario : null;
     }
 
-    private static String procesarPuja(String[] partes, byte[] firma, PublicKey clavePublica,
-                                       Usuario usuario) throws Exception {
+    private String procesarPuja(String[] partes, byte[] firma, PublicKey clavePublica,
+                                Usuario usuario) throws Exception {
         String idTransaccion = ServidorSocket.generarIdTransaccion();
         if (usuario == null || partes.length != 3
                 || !Validador.validar(partes[1], Validador.ID)
                 || !Validador.validar(partes[2], Validador.IMPORTE)) {
-            return "ERROR;" + idTransaccion + ";Datos de puja no válidos o sesión no iniciada";
+            return rechazarPuja(idTransaccion, "Datos de puja no válidos o sesión no iniciada", usuario);
         }
 
         String datosPuja = partes[1] + ";" + partes[2];
@@ -131,22 +158,31 @@ public class HiloCliente implements Runnable {
         verificador.initVerify(clavePublica);
         verificador.update(datosPuja.getBytes(StandardCharsets.UTF_8));
         if (!verificador.verify(firma)) {
-            return "ERROR;" + idTransaccion + ";Firma digital no válida";
+            return rechazarPuja(idTransaccion, "Firma digital no válida", usuario);
         }
 
         Articulo articulo = ServidorSocket.buscarArticulo(Integer.parseInt(partes[1]));
         if (articulo == null) {
-            return "ERROR;" + idTransaccion + ";No existe ese artículo";
+            return rechazarPuja(idTransaccion, "No existe ese artículo", usuario);
         }
         double importe = Double.parseDouble(partes[2]);
         if (!articulo.pujar(usuario.getUsuario(), importe)) {
-            return "ERROR;" + idTransaccion + ";La puja debe superar el precio actual";
+            return rechazarPuja(idTransaccion, "La puja debe superar el precio actual", usuario);
         }
 
         ServidorSocket.registrarLog("Puja aceptada: usuario=" + usuario.getUsuario()
                 + ", artículo=" + articulo.getId() + ", importe=" + importe
                 + ", transacción=" + idTransaccion);
+        ServidorSocket.avisarATodos("Nueva puja de " + usuario.getNombreCompleto()
+                + ": " + importe + " € por el artículo " + articulo.getId(), this);
         return "OK;" + idTransaccion + ";Puja aceptada";
+    }
+
+    private static String rechazarPuja(String idTransaccion, String motivo, Usuario usuario) {
+        String nombreUsuario = usuario == null ? "(sin sesión)" : usuario.getUsuario();
+        ServidorSocket.registrarLog("Puja rechazada: usuario=" + nombreUsuario
+                + ", motivo=" + motivo + ", transacción=" + idTransaccion);
+        return "ERROR;" + idTransaccion + ";" + motivo;
     }
 
     public synchronized void enviarMensaje(String texto) throws Exception {
@@ -161,24 +197,6 @@ public class HiloCliente implements Runnable {
         } catch (Exception e) {
             System.out.println("No se pudo avisar a " + usuarioLogueado);
         }
-    }
-
-    private void intercambiarClaves () throws Exception {
-        // 1. Recibimos la clave pública del cliente y la reconstruimos
-        byte[] clavePublicaBytes = Cifrado.recibirBytes(ClienteSocket.entrada);
-        KeyFactory kf = KeyFactory.getInstance("RSA");
-        clavePublicaCliente = kf.generatePublic(new X509EncodedKeySpec(clavePublicaBytes));
-
-        // 2. Generamos la clave AES de sesión
-        KeyGenerator kg = KeyGenerator.getInstance("AES");
-        kg.init(256);
-        claveAES = kg.generateKey();
-
-        // 3. La ciframos con la clave pública del cliente (RSA con OAEP) y se la enviamos
-        Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-        rsa.init(Cipher.ENCRYPT_MODE, clavePublicaCliente);
-        byte[] claveCifrada = rsa.doFinal(ClienteSocket.claveAES.getEncoded());
-        Cifrado.enviarBytes(ClienteSocket.salida, claveCifrada);
     }
 
     /**

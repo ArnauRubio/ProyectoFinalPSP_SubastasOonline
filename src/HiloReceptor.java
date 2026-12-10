@@ -32,7 +32,7 @@ public class HiloReceptor extends Thread {
                 }
             }
         } catch (Exception e) {
-            // El servidor cerró la conexión (por ejemplo, después de SALIR): el hilo termina
+            e.printStackTrace();
         }
     }
 }

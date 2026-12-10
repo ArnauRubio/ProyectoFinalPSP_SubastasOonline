@@ -14,11 +14,10 @@ public class ServidorSocket {
     private static ArrayList<Articulo> articulos = new ArrayList<>();
     private static ArrayList<String> logs = new ArrayList<>();
     private static ArrayList<HiloCliente> clientes = new ArrayList<>();
-    // Logger que escribe la auditoría en el fichero subastas.log
     private static Logger logger = Logger.getLogger("Subastas");
 
 
-    public static void main(String[] args) throws IOException {
+     static void main(String[] args) throws IOException {
         configurarLogger();
         cargarArticulos();
         try (ServerSocket servidor = new ServerSocket(6000)) {
@@ -35,7 +34,7 @@ public class ServidorSocket {
     private static void configurarLogger() {
         try {
             FileHandler fh = new FileHandler("subastas.log", true); // true = añadir al final
-            fh.setFormatter(new SimpleFormatter());                   // texto plano
+            fh.setFormatter(new SimpleFormatter());  // texto plano
             logger.addHandler(fh);
             logger.setLevel(Level.ALL);
         } catch (IOException e) {

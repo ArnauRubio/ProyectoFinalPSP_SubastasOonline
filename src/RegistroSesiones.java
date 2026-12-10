@@ -68,13 +68,6 @@ public class RegistroSesiones {
         logger.log(Level.INFO, "Nuevo usuario registrado: " + limpiar(usuario));
     }
 
-    /**
-     * Registra un cambio de contraseña.
-     */
-    public static void registrarCambioContrasena(String usuario) throws IOException {
-        iniciar();
-        logger.log(Level.INFO, "Contraseña cambiada. Usuario: " + limpiar(usuario));
-    }
 
     /**
      * Registra el cierre de sesión de un usuario.

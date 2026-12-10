@@ -18,13 +18,7 @@ import javax.crypto.spec.IvParameterSpec;
  */
 public class Cifrado {
 
-    // AES en modo CBC con relleno PKCS5. Necesita un IV (vector de inicialización)
-    // aleatorio en cada mensaje para que dos mensajes iguales no se cifren igual.
-    // (En los apuntes se recomienda GCM, pero usamos CBC + IvParameterSpec
-    //  porque es la clase que tenemos en la lista de paquetes permitidos).
     private static final String ALGORITMO_AES = "AES/CBC/PKCS5Padding";
-
-    // ================== ENVÍO Y RECEPCIÓN DE BYTES ==================
 
     /**
      * Envía un array de bytes: primero su longitud y luego los bytes.
@@ -51,17 +45,15 @@ public class Cifrado {
      * Cifra un texto con la clave AES y lo envía (primero el IV y luego el texto cifrado).
      */
     public static void enviarCifrado(DataOutputStream salida, String texto, SecretKey clave) throws Exception {
-        // 1. Generamos un IV aleatorio de 16 bytes
-        byte[] iv = new byte[16];
-        new SecureRandom().nextBytes(iv);
 
-        // 2. Ciframos el texto
+        byte[] bi = new byte[16];
+        new SecureRandom().nextBytes(bi);
+
         Cipher cipher = Cipher.getInstance(ALGORITMO_AES);
-        cipher.init(Cipher.ENCRYPT_MODE, clave, new IvParameterSpec(iv));
+        cipher.init(Cipher.ENCRYPT_MODE, clave, new IvParameterSpec(bi));
         byte[] cifrado = cipher.doFinal(texto.getBytes(StandardCharsets.UTF_8));
 
-        // 3. Enviamos el IV (no es secreto) y el mensaje cifrado
-        enviarBytes(salida, iv);
+        enviarBytes(salida, bi);
         enviarBytes(salida, cifrado);
     }
 
@@ -69,17 +61,15 @@ public class Cifrado {
      * Recibe un mensaje cifrado con enviarCifrado() y lo devuelve descifrado.
      */
     public static String recibirCifrado(DataInputStream entrada, SecretKey clave) throws Exception {
-        byte[] iv = recibirBytes(entrada);
+        byte[] bi = recibirBytes(entrada);
         byte[] cifrado = recibirBytes(entrada);
 
         Cipher cipher = Cipher.getInstance(ALGORITMO_AES);
-        cipher.init(Cipher.DECRYPT_MODE, clave, new IvParameterSpec(iv));
+        cipher.init(Cipher.DECRYPT_MODE, clave, new IvParameterSpec(bi));
         byte[] descifrado = cipher.doFinal(cifrado);
 
         return new String(descifrado, StandardCharsets.UTF_8);
     }
-
-    // ================== HASH DE CONTRASEÑAS ==================
 
     /**
      * Genera un salt aleatorio de 16 bytes y lo devuelve en hexadecimal.

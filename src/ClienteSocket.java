@@ -1,10 +1,12 @@
 import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.*;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Scanner;
 
 public class ClienteSocket {
@@ -19,7 +21,7 @@ public class ClienteSocket {
     static SecretKey claveAES;
     private static Buzon buzon = new Buzon();
 
-    public static void main(String[] args) throws IOException, GeneralSecurityException {
+     static void main(String[] args) throws IOException, GeneralSecurityException {
         try {
             Socket socket = new Socket(HOST, PUERTO);
             entrada = new DataInputStream(socket.getInputStream());
@@ -82,7 +84,7 @@ public class ClienteSocket {
                             seguir = false;
                             break;
                         default:
-                            System.out.println("Opción no válida.");
+                            System.out.println("Opción no válida. Elige un numero entre 1 y 4");
                     }
                 }
             }
@@ -93,16 +95,16 @@ public class ClienteSocket {
     }
 
     private static void intercambiarClaves() throws Exception {
-        // 1. Generamos nuestro par de claves RSA
+        // Generamos nuestro par de claves RSA
         KeyPairGenerator generador = KeyPairGenerator.getInstance("RSA");
         generador.initialize(2048);
         KeyPair par = generador.generateKeyPair();
         clavePrivada = par.getPrivate();
 
-        // 2. Enviamos la clave pública al servidor
+        // Enviamos la clave pública al servidor
         Cifrado.enviarBytes(salida, par.getPublic().getEncoded());
 
-        // 3. Recibimos la clave AES cifrada y la desciframos con nuestra clave privada
+        // Recibimos la clave AES cifrada y la desciframos con nuestra clave privada
         byte[] claveCifrada = Cifrado.recibirBytes(entrada);
         Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
         rsa.init(Cipher.DECRYPT_MODE, clavePrivada);
@@ -161,7 +163,7 @@ public class ClienteSocket {
 
         String datosPuja = id + ";" + importe;
 
-        // 1. Firmamos los datos con nuestra clave privada
+        // Firmamos los datos con nuestra clave
         Signature firmador = Signature.getInstance("SHA256withRSA");
         firmador.initSign(clavePrivada);
         if (firmaFalsa) {
@@ -171,12 +173,12 @@ public class ClienteSocket {
         }
         byte[] firma = firmador.sign();
 
-        // 2. Enviamos la puja cifrada y después la firma
+        // Enviamos la puja cifrada y después la firma
         Cifrado.enviarCifrado(salida, "PUJA;" + datosPuja, claveAES);
         Cifrado.enviarBytes(salida, firma);
 
-        // 3. Recibimos la respuesta: ESTADO;idTransaccion;detalle
-        String respuesta = Cifrado.recibirCifrado(entrada, claveAES);
+        // El hilo receptor es el único que lee del socket; recogemos su respuesta del buzón.
+        String respuesta = buzon.recoger();
         String[] partes = respuesta.split(";");
         System.out.println("Estado de la puja: " + partes[0]);
         System.out.println("Código de transacción: " + partes[1]);
