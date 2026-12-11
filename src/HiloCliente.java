@@ -58,12 +58,12 @@ public class HiloCliente implements Runnable {
                                     && Validador.validar(partes[1], Validador.USUARIO)
                                     ? partes[1]
                                     : "(formato no válido)";
-                            ServidorSocket.registrarLog("Login fallido: usuario=" + nombreIntentado);
+                            RegistroSesiones.registrarFallo(nombreIntentado);
                             respuesta = "ERROR; Usuario o contraseña incorrectos";
                         } else {
                             usuarioActual = usuario;
                             usuarioLogueado = usuario.getUsuario();
-                            ServidorSocket.registrarLog("Login correcto: usuario=" + usuario.getUsuario());
+                            RegistroSesiones.registrarAcceso(usuario.getUsuario());
                             respuesta = "OK; Sesión iniciada";
                         }
                         break;
@@ -85,11 +85,14 @@ public class HiloCliente implements Runnable {
                     }
                     case "PUJA":
                         byte[] firma = Cifrado.recibirBytes(entrada);
-                        respuesta = procesarPuja(partes, firma, clavePublicaCliente, usuarioActual);
+                        respuesta = procesarPuja(partes, firma, usuarioActual);
                         break;
                     case "SALIR":
-                        ServidorSocket.registrarLog("Logout: usuario="
-                                + (usuarioActual == null ? "(sin sesión)" : usuarioActual.getUsuario()));
+                        if (usuarioActual != null) {
+                            RegistroSesiones.registrarCierre(usuarioActual.getUsuario());
+                        } else {
+                            ServidorSocket.registrarLog("Desconexión sin sesión");
+                        }
                         usuarioLogueado = null;
                         respuesta = "OK; Desconectado";
                         conectado = false;
@@ -130,9 +133,11 @@ public class HiloCliente implements Runnable {
 
         Usuario nuevo = new Usuario(partes[1], partes[2], Integer.parseInt(partes[3]),
                 partes[4], partes[5], partes[6]);
-        return ServidorSocket.registrarUsuario(nuevo)
-                ? "OK;Usuario registrado"
-                : "ERROR;El nombre de usuario ya existe";
+        if (!ServidorSocket.registrarUsuario(nuevo)) {
+            return "ERROR;El nombre de usuario ya existe";
+        }
+        RegistroSesiones.registrarAlta(nuevo.getUsuario());
+        return "OK;Usuario registrado";
     }
 
     private static Usuario autenticar(String[] partes) throws Exception {
@@ -144,8 +149,7 @@ public class HiloCliente implements Runnable {
         return usuario != null && usuario.comprobarPassword(partes[2]) ? usuario : null;
     }
 
-    private String procesarPuja(String[] partes, byte[] firma, PublicKey clavePublica,
-                                Usuario usuario) throws Exception {
+    private String procesarPuja(String[] partes, byte[] firma, Usuario usuario) throws Exception {
         String idTransaccion = ServidorSocket.generarIdTransaccion();
         if (usuario == null || partes.length != 3
                 || !Validador.validar(partes[1], Validador.ID)
@@ -154,10 +158,7 @@ public class HiloCliente implements Runnable {
         }
 
         String datosPuja = partes[1] + ";" + partes[2];
-        Signature verificador = Signature.getInstance("SHA256withRSA");
-        verificador.initVerify(clavePublica);
-        verificador.update(datosPuja.getBytes(StandardCharsets.UTF_8));
-        if (!verificador.verify(firma)) {
+        if (!verificarFirma(datosPuja, firma)) {
             return rechazarPuja(idTransaccion, "Firma digital no válida", usuario);
         }
 
@@ -173,8 +174,8 @@ public class HiloCliente implements Runnable {
         ServidorSocket.registrarLog("Puja aceptada: usuario=" + usuario.getUsuario()
                 + ", artículo=" + articulo.getId() + ", importe=" + importe
                 + ", transacción=" + idTransaccion);
-        ServidorSocket.avisarATodos("Nueva puja de " + usuario.getNombreCompleto()
-                + ": " + importe + " € por el artículo " + articulo.getId(), this);
+        ServidorSocket.avisarATodos( usuario.getNombreCompleto() + ", ha pujado por un valor de: " + importe
+                + " € por el artículo " + articulo.getNombre(), this);
         return "OK;" + idTransaccion + ";Puja aceptada";
     }
 
