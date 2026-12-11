@@ -4,7 +4,6 @@ import javax.crypto.SecretKey;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
-import java.io.IOException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
@@ -16,7 +15,6 @@ import java.util.logging.Level;
 /** Atiende las solicitudes de un cliente conectado al servidor. */
 public class HiloCliente implements Runnable {
     private final Socket socket;
-    private DataInputStream entrada;
     private DataOutputStream salida;
 
     /** Clave pública del cliente para verificar sus firmas. */
@@ -35,9 +33,8 @@ public class HiloCliente implements Runnable {
              DataInputStream entradaSocket = new DataInputStream(cliente.getInputStream());
              DataOutputStream salidaSocket = new DataOutputStream(cliente.getOutputStream())) {
 
-            entrada = entradaSocket;
             salida = salidaSocket;
-            clavePublicaCliente = recibirClavePublica(entrada);
+            clavePublicaCliente = recibirClavePublica(entradaSocket);
             claveAES = KeyGenerator.getInstance("AES").generateKey();
             Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
             rsa.init(Cipher.ENCRYPT_MODE, clavePublicaCliente);
@@ -48,7 +45,7 @@ public class HiloCliente implements Runnable {
             Usuario usuarioActual = null;
             boolean conectado = true;
             while (conectado) {
-                String solicitud = Cifrado.recibirCifrado(entrada, claveAES);
+                String solicitud = Cifrado.recibirCifrado(entradaSocket, claveAES);
                 String[] partes = solicitud.split(";", -1);
                 String respuesta;
 
@@ -105,7 +102,7 @@ public class HiloCliente implements Runnable {
                         break;
                     }
                     case "PUJA":
-                        byte[] firma = Cifrado.recibirBytes(entrada);
+                        byte[] firma = Cifrado.recibirBytes(entradaSocket);
                         respuesta = procesarPuja(partes, firma, usuarioActual);
                         break;
                     case "SALIR":
@@ -180,7 +177,7 @@ public class HiloCliente implements Runnable {
         return usuario != null && usuario.comprobarPassword(partes[2]) ? usuario : null;
     }
 
-    private String procesarPuja(String[] partes, byte[] firma, Usuario usuario) throws Exception {
+    private String procesarPuja(String[] partes, byte[] firma, Usuario usuario) {
         String idTransaccion = ServidorSocket.generarIdTransaccion();
         if (usuario == null || partes.length != 3
                 || !Validador.validar(partes[1], Validador.ID)

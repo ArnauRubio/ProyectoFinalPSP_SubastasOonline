@@ -3,6 +3,7 @@ import java.util.regex.Pattern;
 
 /**
  * Válida los datos introducidos por el cliente y recibidos por el servidor.
+ * Salvo edad, email, usuario e id las demás las busqué en: <a href="https://www.regexlib.com"/a>
  */
 public class Validador {
 

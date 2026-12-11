@@ -1,12 +1,10 @@
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.*;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
-import java.security.spec.X509EncodedKeySpec;
 import java.util.Scanner;
 
 /**
@@ -27,7 +25,7 @@ public class ClienteSocket {
     private static Buzon buzon = new Buzon();
 
     /** Inicia la conexión y muestra los menús de la aplicación. */
-    static void main(String[] args) throws IOException, GeneralSecurityException {
+    static void main() {
         try {
             Socket socket = new Socket(HOST, PUERTO);
             entrada = new DataInputStream(socket.getInputStream());

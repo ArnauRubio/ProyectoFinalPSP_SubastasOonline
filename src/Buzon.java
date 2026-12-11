@@ -12,7 +12,7 @@ public class Buzon {
     }
 
     /** Espera una respuesta y la devuelve cuando está disponible. */
-    public synchronized String recoger() throws InterruptedException {
+    public synchronized String recoger() {
 
         try {
             while (mensaje == null) {
