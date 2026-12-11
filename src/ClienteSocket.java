@@ -9,6 +9,10 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Scanner;
 
+/**
+ * Muestra los menús y envía las solicitudes del cliente al servidor.
+ */
+
 public class ClienteSocket {
     private static final String HOST = "localhost";
     private static final int PUERTO = 6000;
@@ -17,11 +21,13 @@ public class ClienteSocket {
     static DataInputStream entrada;
     static DataOutputStream salida;
 
-    private static PrivateKey clavePrivada; // para firmar las pujas
+    /** Clave privada usada para firmar las pujas. */
+    private static PrivateKey clavePrivada;
     static SecretKey claveAES;
     private static Buzon buzon = new Buzon();
 
-     static void main(String[] args) throws IOException, GeneralSecurityException {
+    /** Inicia la conexión y muestra los menús de la aplicación. */
+    static void main(String[] args) throws IOException, GeneralSecurityException {
         try {
             Socket socket = new Socket(HOST, PUERTO);
             entrada = new DataInputStream(socket.getInputStream());
@@ -37,7 +43,6 @@ public class ClienteSocket {
 
             while (seguir) {
                 if (!logueado) {
-                    // ---------- MENÚ DE INICIO ----------
                     System.out.println("\n===== MENÚ DE INICIO =====");
                     System.out.println("1. Registrarse");
                     System.out.println("2. Iniciar sesión");
@@ -60,7 +65,6 @@ public class ClienteSocket {
                             System.out.println("Opción no válida. Introduce un numero entre 1 y 3");
                     }
                 } else {
-                    // ---------- MENÚ DE SUBASTAS ----------
                     System.out.println("\n===== MENÚ DE SUBASTAS =====");
                     System.out.println("1. Ver artículos");
                     System.out.println("2. Pujar por un artículo");
@@ -94,17 +98,15 @@ public class ClienteSocket {
         }
     }
 
+    /** Genera las claves RSA e intercambia una clave AES con el servidor. */
     private static void intercambiarClaves() throws Exception {
-        // Generamos nuestro par de claves RSA
         KeyPairGenerator generador = KeyPairGenerator.getInstance("RSA");
         generador.initialize(2048);
         KeyPair par = generador.generateKeyPair();
         clavePrivada = par.getPrivate();
 
-        // Enviamos la clave pública al servidor
         Cifrado.enviarBytes(salida, par.getPublic().getEncoded());
 
-        // Recibimos la clave AES cifrada y la desciframos con nuestra clave privada
         byte[] claveCifrada = Cifrado.recibirBytes(entrada);
         Cipher rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
         rsa.init(Cipher.DECRYPT_MODE, clavePrivada);
@@ -117,6 +119,7 @@ public class ClienteSocket {
         return buzon.recoger();
     }
 
+    /** Muestra el resultado de una solicitud. */
     private static void mostrarRespuesta(String respuesta) {
         String[] partes = respuesta.split(";", 2);
         if (partes[0].equals("OK")) {
@@ -142,12 +145,21 @@ public class ClienteSocket {
 
     private static boolean iniciarSesion() throws Exception {
         System.out.println("\n--- INICIAR SESIÓN ---");
-        String usuario = pedirDatoSimple("Usuario: ", Validador.USUARIO);
-        String password = pedirDatoSimple("Contraseña: ", Validador.PASSWORD);
+        for (int intento = 1; intento <= 3; intento++) {
+            String usuario = pedirDatoSimple("Usuario: ", Validador.USUARIO);
+            String password = pedirDatoSimple("Contraseña: ", Validador.PASSWORD);
 
-        String respuesta = enviar("LOGIN;" + usuario + ";" + password);
-        mostrarRespuesta(respuesta);
-        return respuesta.startsWith("OK");
+            String respuesta = enviar("LOGIN;" + usuario + ";" + password);
+            mostrarRespuesta(respuesta);
+            if (respuesta.startsWith("OK")) {
+                return true;
+            }
+            if (intento < 3) {
+                System.out.println("Intento " + intento + " de 3. Vuelve a introducir tus credenciales.");
+            }
+        }
+        System.out.println("Se agotaron los intentos. Regresando al menú de inicio.");
+        return false;
     }
 
     private static void verArticulos() throws Exception {
@@ -156,6 +168,7 @@ public class ClienteSocket {
         System.out.println(respuesta.substring(respuesta.indexOf(";") + 1));
     }
 
+    /** Firma y envía una puja, y recoge la respuesta del servidor. */
     private static void pujar(boolean firmaFalsa) throws Exception {
         System.out.println("\n--- NUEVA PUJA ---");
         String id = pedirDatoSimple("ID del artículo: ", Validador.ID);
@@ -163,7 +176,6 @@ public class ClienteSocket {
 
         String datosPuja = id + ";" + importe;
 
-        // Firmamos los datos con nuestra clave
         Signature firmador = Signature.getInstance("SHA256withRSA");
         firmador.initSign(clavePrivada);
         if (firmaFalsa) {
@@ -173,11 +185,9 @@ public class ClienteSocket {
         }
         byte[] firma = firmador.sign();
 
-        // Enviamos la puja cifrada y después la firma
         Cifrado.enviarCifrado(salida, "PUJA;" + datosPuja, claveAES);
         Cifrado.enviarBytes(salida, firma);
 
-        // El hilo receptor es el único que lee del socket; recogemos su respuesta del buzón.
         String respuesta = buzon.recoger();
         String[] partes = respuesta.split(";");
         System.out.println("Estado de la puja: " + partes[0]);

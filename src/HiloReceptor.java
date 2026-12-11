@@ -2,10 +2,7 @@ import java.io.DataInputStream;
 import javax.crypto.SecretKey;
 
 /**
- * Hilo del cliente que está SIEMPRE leyendo lo que llega del servidor.
- *  - Si es un AVISO (otro cliente ha pujado), lo muestra en pantalla al momento.
- *  - Si es cualquier otra cosa, es la respuesta a una orden nuestra:
- *    la deja en el buzón para que la recoja el hilo principal.
+ * Lee las respuestas y los avisos que envía el servidor.
  */
 public class HiloReceptor extends Thread {
 
@@ -28,7 +25,11 @@ public class HiloReceptor extends Thread {
                 if (mensaje.startsWith("AVISO;")) {
                     System.out.println("\n*** NUEVA PUJA: " + mensaje.substring(6) + " ***");
                 } else {
-                    buzon.dejar(mensaje);
+                    try {
+                        buzon.dejar(mensaje);
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
                 }
             }
         } catch (Exception e) {

@@ -3,6 +3,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -10,15 +11,19 @@ import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.logging.Level;
 
+/** Atiende las solicitudes de un cliente conectado al servidor. */
 public class HiloCliente implements Runnable {
     private final Socket socket;
     private DataInputStream entrada;
     private DataOutputStream salida;
 
-    private PublicKey clavePublicaCliente; // para verificar sus firmas
+    /** Clave pública del cliente para verificar sus firmas. */
+    private PublicKey clavePublicaCliente;
     private SecretKey claveAES;
     private volatile String usuarioLogueado = null;
+    private int intentosLoginFallidos;
 
     public HiloCliente(Socket socket) {
         this.socket = socket;
@@ -59,12 +64,28 @@ public class HiloCliente implements Runnable {
                                     ? partes[1]
                                     : "(formato no válido)";
                             RegistroSesiones.registrarFallo(nombreIntentado);
-                            respuesta = "ERROR; Usuario o contraseña incorrectos";
+                            intentosLoginFallidos++;
+                            ServidorSocket.registrarLog(Level.WARNING,
+                                    "Login fallido: usuario=" + nombreIntentado
+                                            + ", intento=" + intentosLoginFallidos);
+                            if (intentosLoginFallidos >= 3) {
+                                RegistroSesiones.registrarBloqueo();
+                                ServidorSocket.registrarLog(Level.SEVERE,
+                                        "Máximo de intentos de login alcanzado para usuario="
+                                                + nombreIntentado);
+                                intentosLoginFallidos = 0;
+                                respuesta = "ERROR;Máximo de intentos alcanzado. Vuelve al menú de inicio";
+                            } else {
+                                respuesta = "ERROR;Usuario o contraseña incorrectos";
+                            }
                         } else {
                             usuarioActual = usuario;
                             usuarioLogueado = usuario.getUsuario();
+                            intentosLoginFallidos = 0;
                             RegistroSesiones.registrarAcceso(usuario.getUsuario());
-                            respuesta = "OK; Sesión iniciada";
+                            ServidorSocket.registrarLog(Level.INFO,
+                                    "Login correcto: usuario=" + usuario.getUsuario());
+                            respuesta = "OK;Sesión iniciada";
                         }
                         break;
                     case "LISTAR":
@@ -98,14 +119,20 @@ public class HiloCliente implements Runnable {
                         conectado = false;
                         break;
                     default:
-                        ServidorSocket.registrarLog("Solicitud inválida: comando desconocido, usuario="
+                        ServidorSocket.registrarLog(Level.WARNING,
+                                "Solicitud inválida: comando desconocido, usuario="
                                 + (usuarioActual == null ? "(sin sesión)" : usuarioActual.getUsuario()));
                         respuesta = "ERROR; Solicitud no válida";
                 }
 
                 enviarMensaje(respuesta);
             }
+        } catch (EOFException e) {
+            ServidorSocket.registrarLog(Level.INFO, "Cliente desconectado: "
+                    + Thread.currentThread().getName());
         } catch (Exception e) {
+            ServidorSocket.registrarLog(Level.SEVERE, "Error con cliente "
+                    + Thread.currentThread().getName() + ": " + e.getMessage());
             System.err.println("[" + Thread.currentThread().getName()
                     + "] Error con el cliente: " + e.getMessage());
         } finally {
@@ -128,15 +155,19 @@ public class HiloCliente implements Runnable {
                 || !Validador.validar(partes[4], Validador.EMAIL)
                 || !Validador.validar(partes[5], Validador.USUARIO)
                 || !Validador.validar(partes[6], Validador.PASSWORD)) {
+            ServidorSocket.registrarLog(Level.WARNING, "Registro rechazado: datos no válidos");
             return "ERROR;Datos de registro no válidos";
         }
 
         Usuario nuevo = new Usuario(partes[1], partes[2], Integer.parseInt(partes[3]),
                 partes[4], partes[5], partes[6]);
         if (!ServidorSocket.registrarUsuario(nuevo)) {
+            ServidorSocket.registrarLog(Level.WARNING,
+                    "Registro rechazado: usuario ya existente=" + nuevo.getUsuario());
             return "ERROR;El nombre de usuario ya existe";
         }
         RegistroSesiones.registrarAlta(nuevo.getUsuario());
+        ServidorSocket.registrarLog(Level.INFO, "Usuario registrado: " + nuevo.getUsuario());
         return "OK;Usuario registrado";
     }
 
@@ -181,7 +212,7 @@ public class HiloCliente implements Runnable {
 
     private static String rechazarPuja(String idTransaccion, String motivo, Usuario usuario) {
         String nombreUsuario = usuario == null ? "(sin sesión)" : usuario.getUsuario();
-        ServidorSocket.registrarLog("Puja rechazada: usuario=" + nombreUsuario
+        ServidorSocket.registrarLog(Level.WARNING, "Puja rechazada: usuario=" + nombreUsuario
                 + ", motivo=" + motivo + ", transacción=" + idTransaccion);
         return "ERROR;" + idTransaccion + ";" + motivo;
     }
@@ -200,9 +231,7 @@ public class HiloCliente implements Runnable {
         }
     }
 
-    /**
-     * Comprueba con la clave pública del cliente que la firma corresponde a los datos.
-     */
+    /** Comprueba que la firma del cliente corresponde a los datos recibidos. */
     private boolean verificarFirma(String datos, byte[] firma) {
         try {
             Signature verificador = Signature.getInstance("SHA256withRSA");

@@ -1,3 +1,4 @@
+/** Representa un artículo y su precio actual en la subasta. */
 public class Articulo {
     int id;
     String nombre;
@@ -27,14 +28,15 @@ public class Articulo {
         this.nombre = nombre;
     }
 
-    public double getPrecio() {
+    public synchronized double getPrecio() {
         return precio;
     }
 
-    public void setPrecio(double precio) {
+    public synchronized void setPrecio(double precio) {
         this.precio = precio;
     }
 
+    /** Actualiza el precio y el mejor postor si la puja es superior. */
     public synchronized boolean pujar(String usuario, double importe) {
         if (importe > precio) {
             precio = importe;

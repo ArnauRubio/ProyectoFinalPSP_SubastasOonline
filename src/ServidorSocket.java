@@ -9,6 +9,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 
+/** Inicia el servidor y coordina los usuarios, artículos y clientes conectados. */
 public class ServidorSocket {
     private static HashMap<String, Usuario> usuarios = new HashMap<>();
     private static ArrayList<Articulo> articulos = new ArrayList<>();
@@ -24,7 +25,7 @@ public class ServidorSocket {
             System.out.println("Servidor TCP multicliente escuchando en el puerto 6000");
             while (true) {
                 Socket socket = servidor.accept();
-                System.out.println("Cliente conectado desde " + String.valueOf(socket.getInetAddress()));
+                System.out.println("Cliente conectado desde " + socket.getInetAddress());
                 HiloCliente hilo = new HiloCliente(socket);
                 new Thread(hilo, "cliente-" + socket.getPort()).start();
             }
@@ -33,8 +34,8 @@ public class ServidorSocket {
 
     private static void configurarLogger() {
         try {
-            FileHandler fh = new FileHandler("subastas.log", true); // true = añadir al final
-            fh.setFormatter(new SimpleFormatter());  // texto plano
+            FileHandler fh = new FileHandler("subastas.log", true);
+            fh.setFormatter(new SimpleFormatter());
             logger.addHandler(fh);
             logger.setLevel(Level.ALL);
         } catch (IOException e) {
@@ -49,11 +50,8 @@ public class ServidorSocket {
         articulos.add(new Articulo(4, "Cuadro abstracto original", 800));
     }
 
-    // ================== USUARIOS (métodos sincronizados) ==================
-
     /**
-     * Da de alta un usuario. Devuelve false si el nombre de usuario ya existe.
-     * Es synchronized para que dos clientes no puedan registrar a la vez el mismo usuario.
+     * Registra un usuario si su nombre aún no está ocupado.
      */
     public static synchronized boolean registrarUsuario(Usuario u) {
         if (usuarios.containsKey(u.getUsuario())) {
@@ -63,16 +61,12 @@ public class ServidorSocket {
         return true;
     }
 
+    /** Busca un usuario por su nombre de acceso. */
     public static synchronized Usuario buscarUsuario(String nombreUsuario) {
         return usuarios.get(nombreUsuario);
     }
 
-    // ================== ARTÍCULOS ==================
-
-    /**
-     * La lista de artículos no cambia después de arrancar, solo cambia el precio
-     * de cada artículo, que ya está protegido dentro de la clase Articulo.
-     */
+    /** Busca un artículo por su identificador. */
     public static Articulo buscarArticulo(int id) {
         for (Articulo a : articulos) {
             if (a.getId() == id) {
@@ -82,6 +76,7 @@ public class ServidorSocket {
         return null;
     }
 
+    /** Devuelve la lista de artículos disponibles. */
     public static String listarArticulos() {
         String texto = "";
         for (Articulo a : articulos) {
@@ -90,37 +85,33 @@ public class ServidorSocket {
         return texto;
     }
 
-    // ================== AUDITORÍA ==================
-
-    /**
-     * Genera un identificador único para cada transacción (puja).
-     */
+    /** Genera un identificador único para una transacción. */
     public static String generarIdTransaccion() {
         return UUID.randomUUID().toString();
     }
 
-    /**
-     * Guarda un evento en la lista de logs en memoria y en el fichero de log.
-     */
-    public static synchronized void registrarLog(String mensaje) {
-        logs.add(mensaje);
-        logger.log(Level.INFO, mensaje);
+    /** Registra un mensaje con nivel informativo. */
+    public static void registrarLog(String mensaje) {
+        registrarLog(Level.INFO, mensaje);
     }
 
-    // ================== CLIENTES CONECTADOS Y AVISOS ==================
+    /** Registra un mensaje con el nivel indicado. */
+    public static synchronized void registrarLog(Level nivel, String mensaje) {
+        logs.add(mensaje);
+        logger.log(nivel, mensaje);
+    }
 
+    /** Añade un cliente a la lista de conexiones activas. */
     public static synchronized void agregarCliente(HiloCliente hilo) {
         clientes.add(hilo);
     }
 
+    /** Quita un cliente de la lista de conexiones activas. */
     public static synchronized void quitarCliente(HiloCliente hilo) {
         clientes.remove(hilo);
     }
 
-    /**
-     * Envía un aviso a todos los clientes conectados excepto al que hizo la puja.
-     * Es synchronized para que nadie se conecte o desconecte mientras recorremos la lista.
-     */
+    /** Envía un aviso a los clientes conectados, excepto al cliente de origen. */
     public static synchronized void avisarATodos(String aviso, HiloCliente origen) {
         for (HiloCliente hilo : clientes) {
             if (hilo != origen) {

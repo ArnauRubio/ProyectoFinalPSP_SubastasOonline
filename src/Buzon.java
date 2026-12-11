@@ -1,26 +1,28 @@
 /**
- * Buzón (monitor) donde el hilo receptor del cliente deja las respuestas del servidor
- * y el hilo principal las recoge.
- *
- *  - recoger(): si todavía no hay respuesta, el hilo principal se queda esperando (wait).
- *  - dejar():   el hilo receptor guarda la respuesta y despierta al principal (notify).
+ * Almacena las respuestas que recibe el cliente.
  */
 public class Buzon {
 
     private String mensaje = null;
 
+    /** Guarda una respuesta y activa al hilo que la espera. */
     public synchronized void dejar(String nuevoMensaje) {
         mensaje = nuevoMensaje;
         notify();
     }
 
+    /** Espera una respuesta y la devuelve cuando está disponible. */
     public synchronized String recoger() throws InterruptedException {
 
-        while (mensaje == null) {
-            wait();
+        try {
+            while (mensaje == null) {
+                wait();
+            }
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
         }
         String recogido = mensaje;
-        mensaje = null; // el buzón queda vacío para la siguiente respuesta
+        mensaje = null;
         return recogido;
     }
 }

@@ -6,8 +6,7 @@ import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 
 /**
- * Guarda en un fichero de texto los accesos y cambios de sesión.
- * El formato del registro incluye la fecha y la hora.
+ * Registra en un archivo los accesos y cambios de sesión.
  */
 public class RegistroSesiones {
 
@@ -20,10 +19,8 @@ public class RegistroSesiones {
     private RegistroSesiones() {
     }
 
-    /**
-     * Configura el fichero y el formato del registro la primera vez que se usa.
-     */
-    private static void iniciar() throws IOException {
+    /** Prepara el archivo de registro la primera vez que se necesita. */
+    private static synchronized void iniciar() throws IOException {
         if (iniciado) return;
 
         new File(CARPETA).mkdirs();
@@ -36,50 +33,37 @@ public class RegistroSesiones {
         iniciado = true;
     }
 
-    /**
-     * Registra un inicio de sesión correcto.
-     */
+    /** Registra un inicio de sesión correcto. */
     public static void registrarAcceso(String usuario) throws IOException {
         iniciar();
         logger.log(Level.INFO, "Inicio de sesión correcto. Usuario: " + limpiar(usuario));
     }
 
-    /**
-     * Registra un intento de acceso fallido.
-     */
+    /** Registra un intento de acceso fallido. */
     public static void registrarFallo(String usuario) throws IOException {
         iniciar();
         logger.log(Level.WARNING, "Intento de acceso fallido. Usuario: " + limpiar(usuario));
     }
 
-    /**
-     * Registra el bloqueo tras alcanzar el límite de intentos.
-     */
+    /** Registra el bloqueo tras alcanzar el límite de intentos. */
     public static void registrarBloqueo() throws IOException {
         iniciar();
         logger.log(Level.SEVERE, "Máximo de intentos alcanzado. Acceso bloqueado.");
     }
 
-    /**
-     * Registra el alta de un usuario.
-     */
+    /** Registra el alta de un usuario. */
     public static void registrarAlta(String usuario) throws IOException {
         iniciar();
         logger.log(Level.INFO, "Nuevo usuario registrado: " + limpiar(usuario));
     }
 
-
-    /**
-     * Registra el cierre de sesión de un usuario.
-     */
+    /** Registra el cierre de sesión de un usuario. */
     public static void registrarCierre(String usuario) throws IOException {
         iniciar();
         logger.log(Level.INFO, "Cierre de sesión. Usuario: " + limpiar(usuario));
     }
 
-    /**
-     * Quita saltos de línea para evitar entradas falsas en el registro.
-     */
+    /** Elimina los saltos de línea de un valor antes de registrarlo. */
     private static String limpiar(String texto) {
         if (texto == null) return "(vacío)";
         return texto.replace("\r", "").replace("\n", "");

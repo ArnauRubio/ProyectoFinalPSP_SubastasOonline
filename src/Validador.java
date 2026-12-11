@@ -2,36 +2,32 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Clase con los patrones (expresiones regulares) para validar los datos.
- * La usan tanto el cliente (para volver a pedir un dato mal escrito)
- * como el servidor (para no fiarse nunca de lo que llega por la red).
+ * Válida los datos introducidos por el cliente y recibidos por el servidor.
  */
 public class Validador {
 
-    // Nombre y apellido: letras (con tildes y ñ) y espacios, de 2 a 30 caracteres
+    /** Patrón para nombres y apellidos de 2 a 30 letras o espacios. */
     public static final String NOMBRE = "[A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,30}";
 
-    // Edad: de 18 a 99 años
+    /** Patrón para edades entre 18 y 99 años. */
     public static final String EDAD = "1[89]|[2-9][0-9]";
 
-    // Email: texto@dominio.extension
+    /** Patrón básico para direcciones de correo electrónico. */
     public static final String EMAIL = "[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,6}";
 
-    // Usuario: letras, números o guion bajo, de 4 a 15 caracteres
+    /** Patrón para nombres de usuario de 4 a 15 caracteres. */
     public static final String USUARIO = "[A-Za-z0-9_]{4,15}";
 
-    // Contraseña: de 8 a 20 caracteres (letras, números y algunos símbolos)
+    /** Patrón para contraseñas de 8 a 20 caracteres. */
     public static final String PASSWORD = "[A-Za-z0-9@#$%&*._-]{8,20}";
 
-    // Identificador de artículo: solo números
+    /** Patrón para identificadores numéricos de artículos. */
     public static final String ID = "[0-9]{1,5}";
 
-    // Importe: números con 1 o 2 decimales opcionales (ej: 150 o 150.50)
+    /** Patrón para importes con hasta dos decimales. */
     public static final String IMPORTE = "[0-9]{1,9}(\\.[0-9]{1,2})?";
 
-    /**
-     * Devuelve true si el texto cumple el patrón completo.
-     */
+    /** Indica si el texto coincide con el patrón completo. */
     public static boolean validar(String texto, String patron) {
         if (texto == null) {
             return false;
