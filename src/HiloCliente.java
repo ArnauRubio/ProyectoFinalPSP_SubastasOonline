@@ -200,7 +200,7 @@ public class HiloCliente implements Runnable {
         }
         double importe = Double.parseDouble(partes[2]);
         if (!articulo.pujar(usuario.getUsuario(), importe)) {
-            return rechazarPuja("SUPERADA", idTransaccion, "La puja debe superar el precio actual", usuario);
+            return rechazarPuja("SUPERADA", idTransaccion, "La puja debe superar el precio actual (" + articulo.getPrecio() + " €) ", usuario);
         }
 
         ServidorSocket.registrarLog("Puja aceptada: usuario=" + usuario.getUsuario()
@@ -208,7 +208,7 @@ public class HiloCliente implements Runnable {
                 + ", transacción=" + idTransaccion);
         ServidorSocket.avisarATodos(usuario.getUsuario() + ", ha pujado por un valor de: " + importe
                 + " € por el artículo " + articulo.getNombre(), this);
-        return "OK;" + idTransaccion + ";Puja aceptada";
+        return "ACEPTADA;" + idTransaccion + ";Puja aceptada, eres el mejor postor";
     }
 
     private static String rechazarPuja(String estado, String idTransaccion, String motivo, Usuario usuario) {
