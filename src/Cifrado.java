@@ -17,14 +17,18 @@ public class Cifrado {
 
     private static final String ALGORITMO_AES = "AES/CBC/PKCS5Padding";
 
-    /** Envía bytes precedidos por su longitud. */
+    /**
+     * Envía bytes precedidos por su longitud.
+     */
     public static void enviarBytes(DataOutputStream salida, byte[] datos) throws IOException {
         salida.writeInt(datos.length);
         salida.write(datos);
         salida.flush();
     }
 
-    /** Recibe bytes enviados junto con su longitud. */
+    /**
+     * Recibe bytes enviados junto con su longitud.
+     */
     public static byte[] recibirBytes(DataInputStream entrada) throws IOException {
         int longitud = entrada.readInt();
         byte[] datos = new byte[longitud];
@@ -32,7 +36,9 @@ public class Cifrado {
         return datos;
     }
 
-    /** Cifra y envía un mensaje mediante AES. */
+    /**
+     * Cifra y envía un mensaje mediante AES.
+     */
     public static void enviarCifrado(DataOutputStream salida, String texto, SecretKey clave) throws Exception {
 
         byte[] bi = new byte[16];
@@ -46,7 +52,9 @@ public class Cifrado {
         enviarBytes(salida, cifrado);
     }
 
-    /** Recibe y descifra un mensaje AES. */
+    /**
+     * Recibe y descifra un mensaje AES.
+     */
     public static String recibirCifrado(DataInputStream entrada, SecretKey clave) throws Exception {
         byte[] bi = recibirBytes(entrada);
         byte[] cifrado = recibirBytes(entrada);
@@ -58,14 +66,18 @@ public class Cifrado {
         return new String(descifrado, StandardCharsets.UTF_8);
     }
 
-    /** Genera un salt aleatorio en formato hexadecimal. */
+    /**
+     * Genera un salt aleatorio en formato hexadecimal.
+     */
     public static String generarSalt() {
         byte[] salt = new byte[16];
         new SecureRandom().nextBytes(salt);
         return HexFormat.of().formatHex(salt);
     }
 
-    /** Calcula el hash SHA-256 de una contraseña junto con su salt. */
+    /**
+     * Calcula el hash SHA-256 de una contraseña junto con su salt.
+     */
     public static String hashPassword(String password, String salt) throws NoSuchAlgorithmException {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         md.update(salt.getBytes(StandardCharsets.UTF_8));

@@ -9,7 +9,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 
-/** Inicia el servidor y coordina los usuarios, artículos y clientes conectados. */
+/**
+ * Inicia el servidor y coordina los usuarios, artículos y clientes conectados.
+ */
 public class ServidorSocket {
     private static HashMap<String, Usuario> usuarios = new HashMap<>();
     private static ArrayList<Articulo> articulos = new ArrayList<>();
@@ -18,7 +20,7 @@ public class ServidorSocket {
     private static Logger logger = Logger.getLogger("Subastas");
 
 
-     static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws IOException {
         configurarLogger();
         cargarArticulos();
         try (ServerSocket servidor = new ServerSocket(6000)) {
@@ -61,12 +63,16 @@ public class ServidorSocket {
         return true;
     }
 
-    /** Busca un usuario por su nombre de acceso. */
+    /**
+     * Busca un usuario por su nombre de acceso.
+     */
     public static synchronized Usuario buscarUsuario(String nombreUsuario) {
         return usuarios.get(nombreUsuario);
     }
 
-    /** Busca un artículo por su identificador. */
+    /**
+     * Busca un artículo por su identificador.
+     */
     public static Articulo buscarArticulo(int id) {
         for (Articulo a : articulos) {
             if (a.getId() == id) {
@@ -76,7 +82,9 @@ public class ServidorSocket {
         return null;
     }
 
-    /** Devuelve la lista de artículos disponibles. */
+    /**
+     * Devuelve la lista de artículos disponibles.
+     */
     public static String listarArticulos() {
         String texto = "";
         for (Articulo a : articulos) {
@@ -85,33 +93,45 @@ public class ServidorSocket {
         return texto;
     }
 
-    /** Genera un identificador único para una transacción. */
+    /**
+     * Genera un identificador único para una transacción.
+     */
     public static String generarIdTransaccion() {
         return UUID.randomUUID().toString();
     }
 
-    /** Registra un mensaje con nivel informativo. */
+    /**
+     * Registra un mensaje con nivel informativo.
+     */
     public static void registrarLog(String mensaje) {
         registrarLog(Level.INFO, mensaje);
     }
 
-    /** Registra un mensaje con el nivel indicado. */
+    /**
+     * Registra un mensaje con el nivel indicado.
+     */
     public static synchronized void registrarLog(Level nivel, String mensaje) {
         logs.add(mensaje);
         logger.log(nivel, mensaje);
     }
 
-    /** Añade un cliente a la lista de conexiones activas. */
+    /**
+     * Añade un cliente a la lista de conexiones activas.
+     */
     public static synchronized void agregarCliente(HiloCliente hilo) {
         clientes.add(hilo);
     }
 
-    /** Quita un cliente de la lista de conexiones activas. */
+    /**
+     * Quita un cliente de la lista de conexiones activas.
+     */
     public static synchronized void quitarCliente(HiloCliente hilo) {
         clientes.remove(hilo);
     }
 
-    /** Envía un aviso a los clientes conectados, excepto al cliente de origen. */
+    /**
+     * Envía un aviso a los clientes conectados, excepto al cliente de origen.
+     */
     public static synchronized void avisarATodos(String aviso, HiloCliente origen) {
         for (HiloCliente hilo : clientes) {
             if (hilo != origen) {

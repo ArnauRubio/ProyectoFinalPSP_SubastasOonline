@@ -19,12 +19,16 @@ public class ClienteSocket {
     static DataInputStream entrada;
     static DataOutputStream salida;
 
-    /** Clave privada usada para firmar las pujas. */
+    /**
+     * Clave privada usada para firmar las pujas.
+     */
     private static PrivateKey clavePrivada;
     static SecretKey claveAES;
     private static Buzon buzon = new Buzon();
 
-    /** Inicia la conexión y muestra los menús de la aplicación. */
+    /**
+     * Inicia la conexión y muestra los menús de la aplicación.
+     */
     static void main() {
         try {
             Socket socket = new Socket(HOST, PUERTO);
@@ -96,7 +100,9 @@ public class ClienteSocket {
         }
     }
 
-    /** Genera las claves RSA e intercambia una clave AES con el servidor. */
+    /**
+     * Genera las claves RSA e intercambia una clave AES con el servidor.
+     */
     private static void intercambiarClaves() throws Exception {
         KeyPairGenerator generador = KeyPairGenerator.getInstance("RSA");
         generador.initialize(2048);
@@ -117,7 +123,9 @@ public class ClienteSocket {
         return buzon.recoger();
     }
 
-    /** Muestra el resultado de una solicitud. */
+    /**
+     * Muestra el resultado de una solicitud.
+     */
     private static void mostrarRespuesta(String respuesta) {
         String[] partes = respuesta.split(";", 2);
         if (partes[0].equals("OK")) {
@@ -166,7 +174,9 @@ public class ClienteSocket {
         System.out.println(respuesta.substring(respuesta.indexOf(";") + 1));
     }
 
-    /** Firma y envía una puja, y recoge la respuesta del servidor. */
+    /**
+     * Firma y envía una puja, y recoge la respuesta del servidor.
+     */
     private static void pujar(boolean firmaFalsa) throws Exception {
         System.out.println("\n--- NUEVA PUJA ---");
         String id = pedirDatoSimple("ID del artículo: ", Validador.ID);

@@ -33,7 +33,10 @@ public class HiloReceptor extends Thread {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            /*El servidor ha cerrado la conexión (normal después de SALIR).
+            Dejamos un mensaje en el buzón por si el hilo principal estaba esperando,
+            así no se queda bloqueado para siempre si el servidor se cae.*/
+            buzon.dejar("ERROR;Conexión con el servidor cerrada");
         }
     }
 }

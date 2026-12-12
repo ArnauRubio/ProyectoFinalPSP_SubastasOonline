@@ -12,12 +12,16 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.logging.Level;
 
-/** Atiende las solicitudes de un cliente conectado al servidor. */
+/**
+ * Atiende las solicitudes de un cliente conectado al servidor.
+ */
 public class HiloCliente implements Runnable {
     private final Socket socket;
     private DataOutputStream salida;
 
-    /** Clave pública del cliente para verificar sus firmas. */
+    /**
+     * Clave pública del cliente para verificar sus firmas.
+     */
     private PublicKey clavePublicaCliente;
     private SecretKey claveAES;
     private volatile String usuarioLogueado = null;
@@ -118,7 +122,7 @@ public class HiloCliente implements Runnable {
                     default:
                         ServidorSocket.registrarLog(Level.WARNING,
                                 "Solicitud inválida: comando desconocido, usuario="
-                                + (usuarioActual == null ? "(sin sesión)" : usuarioActual.getUsuario()));
+                                        + (usuarioActual == null ? "(sin sesión)" : usuarioActual.getUsuario()));
                         respuesta = "ERROR; Solicitud no válida";
                 }
 
@@ -182,42 +186,43 @@ public class HiloCliente implements Runnable {
         if (usuario == null || partes.length != 3
                 || !Validador.validar(partes[1], Validador.ID)
                 || !Validador.validar(partes[2], Validador.IMPORTE)) {
-            return rechazarPuja(idTransaccion, "Datos de puja no válidos o sesión no iniciada", usuario);
+            return rechazarPuja("RECHAZADA", idTransaccion, "Datos de puja no válidos o sesión no iniciada", usuario);
         }
 
         String datosPuja = partes[1] + ";" + partes[2];
         if (!verificarFirma(datosPuja, firma)) {
-            return rechazarPuja(idTransaccion, "Firma digital no válida", usuario);
+            return rechazarPuja("RECHAZADA", idTransaccion, "Firma digital no válida", usuario);
         }
 
         Articulo articulo = ServidorSocket.buscarArticulo(Integer.parseInt(partes[1]));
         if (articulo == null) {
-            return rechazarPuja(idTransaccion, "No existe ese artículo", usuario);
+            return rechazarPuja("RECHAZADA", idTransaccion, "No existe ese artículo", usuario);
         }
         double importe = Double.parseDouble(partes[2]);
         if (!articulo.pujar(usuario.getUsuario(), importe)) {
-            return rechazarPuja(idTransaccion, "La puja debe superar el precio actual", usuario);
+            return rechazarPuja("SUPERADA", idTransaccion, "La puja debe superar el precio actual", usuario);
         }
 
         ServidorSocket.registrarLog("Puja aceptada: usuario=" + usuario.getUsuario()
                 + ", artículo=" + articulo.getId() + ", importe=" + importe
                 + ", transacción=" + idTransaccion);
-        ServidorSocket.avisarATodos( usuario.getNombreCompleto() + ", ha pujado por un valor de: " + importe
+        ServidorSocket.avisarATodos(usuario.getUsuario() + ", ha pujado por un valor de: " + importe
                 + " € por el artículo " + articulo.getNombre(), this);
         return "OK;" + idTransaccion + ";Puja aceptada";
     }
 
-    private static String rechazarPuja(String idTransaccion, String motivo, Usuario usuario) {
+    private static String rechazarPuja(String estado, String idTransaccion, String motivo, Usuario usuario) {
         String nombreUsuario = usuario == null ? "(sin sesión)" : usuario.getUsuario();
         ServidorSocket.registrarLog(Level.WARNING, "Puja rechazada: usuario=" + nombreUsuario
                 + ", motivo=" + motivo + ", transacción=" + idTransaccion);
-        return "ERROR;" + idTransaccion + ";" + motivo;
+        return estado + ";" + idTransaccion + ";" + motivo;
     }
 
     public synchronized void enviarMensaje(String texto) throws Exception {
         Cifrado.enviarCifrado(salida, texto, claveAES);
     }
-    public void enviarAviso (String aviso){
+
+    public void enviarAviso(String aviso) {
         if (usuarioLogueado == null) {
             return;
         }
@@ -228,7 +233,9 @@ public class HiloCliente implements Runnable {
         }
     }
 
-    /** Comprueba que la firma del cliente corresponde a los datos recibidos. */
+    /**
+     * Comprueba que la firma del cliente corresponde a los datos recibidos.
+     */
     private boolean verificarFirma(String datos, byte[] firma) {
         try {
             Signature verificador = Signature.getInstance("SHA256withRSA");
