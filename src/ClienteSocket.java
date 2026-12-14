@@ -29,7 +29,7 @@ public class ClienteSocket {
     /**
      * Inicia la conexión y muestra los menús de la aplicación.
      */
-    static void main() {
+    public static void main(String[] args) {
         try {
             Socket socket = new Socket(HOST, PUERTO);
             entrada = new DataInputStream(socket.getInputStream());
